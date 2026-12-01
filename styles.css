@@ -419,6 +419,8 @@ button.what {
 
 /* ── Warm-up block ───────────────────────────────────────── */
 .card.prep { border-color: rgba(59,130,246,.35); }
+/* The stepper closes the session: green, like a finish, not blue like a warm-up. */
+.card.cardio { border-color: rgba(34,197,94,.35); }
 .prepline {
   display: flex; align-items: baseline; gap: 10px;
   padding: 7px 0; border-top: 1px solid var(--edge); font-size: 14px;
@@ -613,6 +615,7 @@ header .cycle { margin-left: 0; }
   white-space: nowrap; flex: 0 0 auto;
 }
 .sessionclock.on { display: block; }
+.sessionclock .end { opacity: .75; font-size: .82em; }
 
 /* A value you can correct in place, styled as text rather than a control so
    it does not shout, with a dotted underline to say it is tappable. */

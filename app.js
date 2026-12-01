@@ -3,7 +3,7 @@ import {
   CORE_TRACKS, CORE_LEVEL_UP, CORE_ROTATION, CORE_START,
   DAYS, ADHOC_FOCUS, REST, REST_FLOOR, SHORT_REST_PATTERNS, RECOVERY_WINDOW_H, CLUBS,
   GLOSSARY, CUES, howToUrl, PHRASES, MISS_PHRASES, RPE_SCALE, slotsFor,
-  VOLUME_TARGET, MUSCLE_OF, SEED_RECORDS, BUILD, FINISH_LINES, REHAB
+  VOLUME_TARGET, MUSCLE_OF, SEED_RECORDS, BUILD, FINISH_LINES, REHAB, CARDIO
 } from './data.js';
 
 /* ═══ storage ═══════════════════════════════════════════════ */
@@ -147,17 +147,125 @@ function restFor(item, set) {
 
 /* Rough clock for a session: work plus prescribed rest, so the estimate
    moves when the app trims sets rather than staying a decorative number. */
+/* Items that are a checklist rather than sets: warm-up prep, mobility, and
+   since v51 the stair stepper. */
+const isList = it => it.kind === 'mobility' || it.kind === 'prep' || it.kind === 'cardio';
+const workSecs = (it, set) => it.unit === 'secs' ? set.target : Math.max(25, set.target * 4);
+const SETUP_SECS = 45;   // finding the thing, loading it, waiting for someone to finish
+
 function estimateMinutes(sess) {
   let s = 0;
   for (const it of sess.items) {
-    if (it.kind === 'mobility' || it.kind === 'prep') { s += it.list.reduce((t, m) => t + m.secs, 0); continue; }
-    for (const set of it.sets) {
-      s += it.unit === 'secs' ? set.target : Math.max(25, set.target * 4);
-      s += restFor(it, set);
-    }
-    s += 45; // finding the thing, loading it, waiting for someone to finish
+    if (isList(it)) { s += it.list.reduce((t, m) => t + m.secs, 0); continue; }
+    for (const set of it.sets) s += workSecs(it, set) + restFor(it, set);
+    s += SETUP_SECS;
   }
   return Math.round(s / 60);
+}
+
+/* ═══ finish estimate ═══════════════════════════════════════
+   v50. How long the rest of a session will take, from how long you actually
+   take. Two sources, best first:
+
+   · per exercise — the gap between one logged set and the next is that set's
+     real cost: the rest before it, setting up, doing it. Averaged per set over
+     your last five sessions with that exercise. Sets started this from v50 on.
+   · until an exercise has that, the book estimate (work + prescribed rest +
+     setup) scaled by how your whole sessions have run against the book — per
+     training day where there are a few to go on (Wednesdays run long against
+     the book, Fridays short), otherwise across the last ten.
+
+   Live: the time since your last logged set comes off the next set's cost, so
+   the finish time holds steady while you rest and pulls in when you are
+   quicker than usual. */
+const paceKey = it => `${it.kind}:${it.ref}`;
+const MAX_GAP = 8 * 60e3;   // a phone call is not part of the next set
+let paceCache = null;
+
+function paceTable() {
+  const done = S.sessions.filter(x => x.done && !x.adhoc);
+  const key = done.length + ':' + (done.at(-1)?.completedAt || '') + ':' + (done.at(-1)?.duration || '');
+  if (paceCache?.key === key) return paceCache;
+  const samples = {}, ratios = [], byDay = {};
+  for (const ss of done.slice(-40)) {
+    const logged = [];
+    for (const it of ss.items) for (const x of it.sets || []) if (x.reps != null && x.at) logged.push({ it, at: x.at });
+    logged.sort((a, b) => a.at - b.at);
+    const per = new Map();
+    for (let i = 1; i < logged.length; i++) {
+      const gap = logged[i].at - logged[i - 1].at;
+      if (gap <= 0 || gap > MAX_GAP) continue;
+      const p = per.get(logged[i].it) || { ms: 0, n: 0 };
+      p.ms += gap; p.n++; per.set(logged[i].it, p);
+    }
+    for (const [it, p] of per) (samples[paceKey(it)] ||= []).push(p.ms / 1000 / p.n);
+    /* The whole session against the book, counting only what was done. */
+    if (ss.duration >= 30 * 60) {
+      let est = 0;
+      for (const it of ss.items) {
+        if (isList(it)) { est += (it.list || []).filter(m => (it.doneIds || []).includes(m.id)).reduce((t, m) => t + m.secs, 0); continue; }
+        const did = (it.sets || []).filter(x => x.reps != null);
+        if (!did.length) continue;
+        est += SETUP_SECS + did.reduce((t, x) => t + workSecs(it, x) + restFor(it, x), 0);
+      }
+      if (est > 600) { ratios.push(ss.duration / est); (byDay[ss.dayKey] ||= []).push(ss.duration / est); }
+    }
+  }
+  const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[b.length >> 1] : null; };
+  const pace = {};
+  for (const [k, v] of Object.entries(samples)) pace[k] = median(v.slice(-5));
+  const clampR = r => Math.min(2, Math.max(0.7, r || 1));
+  const ratio = clampR(median(ratios.slice(-10)));
+  const dayRatio = {};
+  for (const [d, v] of Object.entries(byDay)) if (v.length >= 2) dayRatio[d] = clampR(median(v.slice(-4)));
+  paceCache = { key, pace, ratio, dayRatio };
+  return paceCache;
+}
+
+function remainingSecs(sess, now = Date.now()) {
+  const { pace, ratio: all, dayRatio } = paceTable();
+  const ratio = dayRatio[sess.dayKey] || all;
+  let s = 0, lastAt = 0, nextCost = null;
+  for (const it of sess.items) for (const x of it.sets || []) if (x.reps != null && x.at > lastAt) lastAt = x.at;
+  for (const it of sess.items) {
+    if (isList(it)) {
+      s += it.list.filter(m => !(it.doneIds || []).includes(m.id)).reduce((t, m) => t + m.secs, 0); continue;
+    }
+    const left = it.sets.filter(x => x.reps == null);
+    if (!left.length) continue;
+    const p = pace[paceKey(it)], started = left.length < it.sets.length;
+    for (const set of left) {
+      const c = p || (workSecs(it, set) + restFor(it, set)) * ratio;
+      if (nextCost == null) nextCost = c;
+      s += c;
+    }
+    if (!p && !started) s += SETUP_SECS * ratio;
+  }
+  /* You are already some way into the next set's cost. */
+  if (lastAt && nextCost != null) s -= Math.min((now - lastAt) / 1000, nextCost);
+  return Math.max(0, Math.round(s));
+}
+
+const clockTime = ms => new Date(ms).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+function etaText(sess) {
+  if (sess.duration) return 'took ' + Math.round(sess.duration / 60) + ' min';
+  const left = remainingSecs(sess);
+  if (!(S.active && S.active.id === sess.id)) return 'about ' + Math.round(left / 60) + ' min';
+  if (!left) return 'all sets logged';
+  const end = Date.now() + left * 1000;
+  let t = `done ≈ ${clockTime(end)} · ${Math.round(left / 60)} min left`;
+  if (S.active.plan) {
+    const d = Math.round((S.active.plan - end) / 60e3);
+    if (Math.abs(d) >= 3) t += ` · ${Math.abs(d)} min ${d > 0 ? 'ahead' : 'behind'}`;
+  }
+  return t;
+}
+
+function paintEta() {
+  const el = $('#eta'), sess = $('#v-today')?._sess;
+  if (!el || !sess || VIEW !== 'today') return;
+  el.textContent = etaText(sess);
 }
 
 /* Every clock stores an absolute deadline rather than counting a variable
@@ -167,10 +275,10 @@ function estimateMinutes(sess) {
 
 let timer = null;
 
-function startRest(secs, label) {
+function startRest(secs, label, next) {
   clearInterval(timer?.h);
-  timer = { endAt: Date.now() + secs * 1000, label, fired: false };
-  S.restEnd = timer.endAt; S.restLabel = label; save();
+  timer = { endAt: Date.now() + secs * 1000, label, fired: false, next: next || null };
+  S.restEnd = timer.endAt; S.restLabel = label; S.restNext = timer.next; save();
   timer.h = setInterval(paintRest, 250);
   paintRest();
 }
@@ -186,7 +294,9 @@ function paintRest() {
       notify('Rest done', timer.label);
       toast('Rest done');
     }
+    const { next, endAt } = timer;
     stopRest();
+    autoStartNext(next, endAt);
     return;
   }
   bar.classList.add('on');
@@ -197,7 +307,7 @@ function paintRest() {
 function stopRest() {
   clearInterval(timer?.h);
   timer = null;
-  S.restEnd = null; S.restLabel = null; save();
+  S.restEnd = null; S.restLabel = null; S.restNext = null; save();
   $('#timerbar').classList.remove('on');
 }
 
@@ -212,8 +322,12 @@ function notify(title, body) {
 }
 
 function resumeRest() {
-  if (!S.restEnd || S.restEnd <= Date.now()) { S.restEnd = null; return; }
-  timer = { endAt: S.restEnd, label: S.restLabel || 'Rest', fired: false };
+  /* A rest that ran out while the app was closed still starts the next set,
+     timed from when the rest ended. */
+  if (S.restEnd && S.restEnd <= Date.now()) { const n = S.restNext, at = S.restEnd;
+    S.restEnd = null; S.restNext = null; if (Date.now() - at < 10 * 60e3) autoStartNext(n, at); return; }
+  if (!S.restEnd) return;
+  timer = { endAt: S.restEnd, label: S.restLabel || 'Rest', fired: false, next: S.restNext || null };
   timer.h = setInterval(paintRest, 250);
   paintRest();
 }
@@ -223,7 +337,9 @@ function resumeRest() {
 /* `elapsed` picks the clock up where it stopped — a session reopened after a
    mis-tapped finish carries on from the time it had, rather than from zero. */
 function startSession(sess, elapsed = 0) {
-  S.active = { id: sess.id, t0: Date.now() - elapsed * 1000 };
+  /* `plan` is the finish time as it looked at the start, so the live estimate
+     can say whether you are running ahead of it or behind. */
+  S.active = { id: sess.id, t0: Date.now() - elapsed * 1000, plan: Date.now() + remainingSecs(sess) * 1000 };
   save(); paintSession();
 }
 function endSession() { S.active = null; save(); paintSession(); }
@@ -233,7 +349,15 @@ function paintSession() {
   if (!el) return;
   if (!S.active) { el.classList.remove('on'); el.textContent = ''; return; }
   el.classList.add('on');
-  el.textContent = hms(Math.round((Date.now() - S.active.t0) / 1000));
+  /* The finish time rides along in the header, so it is in view wherever you
+     have scrolled to. Worked out every 15 seconds, not every tick. */
+  const sess = S.sessions.find(x => x.id === S.active.id) || $('#v-today')?._sess;
+  if (sess && (!paintSession.at || Date.now() - paintSession.at > 15000 || paintSession.id !== sess.id)) {
+    const left = remainingSecs(sess);
+    paintSession.end = left ? clockTime(Date.now() + left * 1000) : null; paintSession.at = Date.now(); paintSession.id = sess.id;
+  }
+  el.innerHTML = hms(Math.round((Date.now() - S.active.t0) / 1000))
+    + (paintSession.end ? `<span class="end"> → ${paintSession.end}</span>` : '');
 }
 
 /* A clock that cannot be corrected records whatever it was doing when you
@@ -264,7 +388,7 @@ function showClockEdit(sess) {
   $('#sheet').classList.add('on');
 }
 
-setInterval(() => { paintSession(); if (timer) paintRest(); }, 1000);
+setInterval(() => { paintSession(); if (timer) paintRest(); if (S.active && Date.now() % 15000 < 1000) paintEta(); }, 1000);
 
 
 /* ═══ club weights ══════════════════════════════════════════
@@ -408,15 +532,22 @@ function applyRehab(it, sess) {
     from: from.stage, to: r.stage, fromW: from.w, toW: r.w };
 }
 
-/* A bad morning after counts as a setback, applied the moment it is reported. */
+/* A morning worse than usual counts as a setback, applied the moment it is
+   reported. Before v50 the first stage had nowhere lower to go, so a bad
+   morning only reset the count and the hold kept climbing; it now comes down
+   a step, the same as a session rated over 5. */
 function rehabMorning(d, ok) {
   const r = S.rehab, e = (r.log || []).find(x => x.d === d);
   if (!e || e.morning != null) return null;
   e.morning = !!ok;
   if (ok) return null;
   r.clean = 0;
-  if (r.stage > 0) { r.stage--; r.w = Math.max(REHAB.stages[r.stage].startW, round(r.w * 0.7, 2)); }
-  return rehabStage().name;
+  if (r.stage > 0) {
+    r.stage--; r.w = Math.max(REHAB.stages[r.stage].startW, round(r.w * 0.7, 2));
+    return `Stepped back to ${rehabStage().name} — the tendon needed longer`;
+  }
+  r.w = Math.max(2, round(r.w - rehabStage().inc, 2));
+  return `Down to ${r.w}kg next time — the tendon needed longer`;
 }
 
 /* ═══ exercise notes ════════════════════════════════════════
@@ -620,6 +751,13 @@ function buildPlanned(dateStr, dayKey) {
     items.push({ kind: 'acc', ref: id, name: a.name, note: a.note, dbl: a.dbl, bar: a.bar, sets,
       ...(rehabFor ? { rehabFor } : {}) });
     loaded.add(a.pattern);
+  }
+
+  /* Cardio goes last, after every lift. */
+  if (D.cardio) {
+    const m = D.cardio.mins;
+    items.push({ kind: 'cardio', ref: CARDIO.id, name: `${CARDIO.name} · ${m} min`,
+      list: [{ id: CARDIO.id, name: CARDIO.name, secs: m * 60, detail: `${m} min`, cue: CARDIO.cue }], sets: [] });
   }
 
   return { id: `${dateStr}·${dayKey}`, date: dateStr, dayKey, week: wk, wave: wave.name,
@@ -1158,7 +1296,8 @@ function doneThisWeek(dayKey) {
 function sessionFor(ds) {
   const found = S.sessions.find(s => s.date === ds && !s.adhoc);
   if (found) return found;
-  const key = Object.values(DAYS).find(d => d.weekday === parseDay(ds).getDay())?.key;
+  /* A day with a start date (Saturday arms) is a rest day until then. */
+  const key = Object.values(DAYS).find(d => d.weekday === parseDay(ds).getDay() && (!d.since || ds >= d.since))?.key;
   return key ? buildPlanned(ds, key) : null;
 }
 
@@ -1316,11 +1455,16 @@ function setsLast7ByMuscle() {
 
 /* How many programmed sessions fell between two moments, inclusive of today */
 function scheduledBetween(fromMs, toMs) {
-  const days = Object.values(DAYS).map(d => d.weekday);
   let n = 0;
   const d = new Date(fromMs); d.setHours(12, 0, 0, 0);
   const end = new Date(toMs); end.setHours(12, 0, 0, 0);
-  while (d <= end) { if (days.includes(d.getDay())) n++; d.setDate(d.getDate() + 1); }
+  /* A day added later (Saturday arms, v52) is only due from when it existed,
+     or every week before it would read as a missed session. */
+  while (d <= end) {
+    const ds = iso(d);
+    if (Object.values(DAYS).some(D => D.weekday === d.getDay() && (!D.since || ds >= D.since))) n++;
+    d.setDate(d.getDate() + 1);
+  }
   return n;
 }
 
@@ -1416,10 +1560,30 @@ function startSetClock(itemIdx, setIdx, label) {
   stopSetClock();
   setClock = { itemIdx, setIdx, t0: Date.now(), label };
   setClock.h = setInterval(() => {
-    const el = $(`[data-item="${itemIdx}"] [data-set="${setIdx}"] .live`);
-    if (!el) return stopSetClock();
-    el.textContent = mmss(Math.round((Date.now() - setClock.t0) / 1000));
+    /* Off screen — another tab, a collapsed card — the clock keeps time and
+       just has nothing to paint. Logging the set is what stops it. */
+    const el = $(`[data-item="${setClock?.itemIdx}"] [data-set="${setClock?.setIdx}"] .live`);
+    if (el && setClock) el.textContent = mmss(Math.max(0, Math.round((Date.now() - setClock.t0) / 1000)));
   }, 500);
+}
+
+/* v50 — when a rest runs out (or is skipped) and the exercise has a set still
+   to do, that set's clock starts by itself, from the moment the rest ended.
+   Logging the reps stops it, as the Start button always did. Holds measured
+   in seconds keep their own timer, and nothing starts over a clock you have
+   already started yourself. */
+function autoStartNext(next, t0) {
+  if (!next || setClock) return;
+  const sess = $('#v-today')?._sess;
+  if (!sess || sess.id !== next.sessId || sess.done) return;
+  const idx = sess.items.findIndex(i => i.kind === next.kind && i.ref === next.ref);
+  const it = sess.items[idx];
+  if (!it || it.unit === 'secs') return;
+  const si = it.sets.findIndex((x, j) => j > next.setIdx && x.reps == null);
+  if (si < 0) return;
+  startSetClock(idx, si, it.name);
+  setClock.t0 = Math.min(Date.now(), t0 || Date.now());
+  redrawItem(sess, idx);
 }
 function stopSetClock() {
   if (setClock?.h) clearInterval(setClock.h);
@@ -1488,6 +1652,9 @@ async function completeSet(sess, itemIdx, setIdx, reps) {
     ? stopSetClock() : null;
   s.reps = reps;
   if (dur) s.dur = dur;
+  /* When it was logged. The gaps between these are what the finish estimate
+     learns your pace from, exercise by exercise. */
+  s.at = Date.now();
   const hit = reps >= s.target;
   if (!s.warm) pop(phraseFor(hit), !hit);
   if (!S.sessions.find(x => x.id === sess.id)) S.sessions.push(sess);
@@ -1499,7 +1666,9 @@ async function completeSet(sess, itemIdx, setIdx, reps) {
   const nxt = it.sets[setIdx + 1];
   startRest(restFor(it, s), nxt && nxt.drop && !s.warm
     ? `Drop to ${nxt.w}kg — as many as you can`
-    : `${it.name} · set ${setIdx + 1} done`);
+    : `${it.name} · set ${setIdx + 1} done`,
+    { sessId: sess.id, kind: it.kind, ref: it.ref, setIdx });
+  paintSession.at = 0; paintEta(); paintSession();
 }
 
 /* Changing a working weight has to rebuild the ramp underneath it. Leaving
@@ -1662,13 +1831,13 @@ function setRow(it, s, i) {
 function itemCard(it, idx) {
   it._idx = idx;
 
-  if (it.kind === 'mobility' || it.kind === 'prep') {
+  if (isList(it)) {
     const ticked = it.doneIds || [];
     const allDone = ticked.length >= it.list.length;
-    return `<div class="card ${it.kind === 'prep' ? 'prep' : ''} ${allDone ? 'done' : ''}" data-item="${idx}">
+    return `<div class="card ${it.kind === 'prep' ? 'prep' : it.kind === 'cardio' ? 'cardio' : ''} ${allDone ? 'done' : ''}" data-item="${idx}">
       <div class="head"><span class="idx mono">${String(idx + 1).padStart(2, '0')}</span>
         <span class="nm"><span class="t">${it.name}</span>
-        <span class="s mono">${allDone ? 'done' : ticked.length + '/' + it.list.length + ' · before you touch anything heavy'}</span></span>
+        <span class="s mono">${allDone ? 'done' : it.kind === 'cardio' ? 'after the weights · easy, conversational pace' : ticked.length + '/' + it.list.length + ' · before you touch anything heavy'}</span></span>
         <span class="tick">✓</span></div>
       <div class="body">${it.list.map(m => {
         const on = ticked.includes(m.id);
@@ -1684,7 +1853,7 @@ function itemCard(it, idx) {
           </div>
         </div>`;
       }).join('')}
-      <div class="btn-row"><button class="btn-sm" data-tickall="${idx}">${allDone ? 'Clear all' : 'Mark the whole block done'}</button></div>
+      ${it.list.length > 1 ? `<div class="btn-row"><button class="btn-sm" data-tickall="${idx}">${allDone ? 'Clear all' : 'Mark the whole block done'}</button></div>` : ''}
       </div></div>`;
   }
 
@@ -1715,10 +1884,11 @@ function itemCard(it, idx) {
         ? 'Left arm at the programmed weight; right arm at whatever keeps it at 3/10 or under.'
         : 'Both arms share this one, so if the right elbow goes past 3/10, lighten the whole thing rather than grinding through.'}${it.ref === 'latpull' ? ' Shoulder-width or neutral grip, not wide.' : ''}</p>` : ''}
       ${it.kind === 'rehab' && it.askMorning ? `<div class="rehabq">
-        <p>Was the arm back to normal the morning after ${parseDay(it.askMorning).toLocaleDateString('en-ZA', { weekday: 'long' })}'s session?</p>
+        <p>The morning after ${parseDay(it.askMorning).toLocaleDateString('en-ZA', { weekday: 'long' })}'s session, was the arm worse than it usually is?</p>
+        <p class="hint" style="margin:0 0 8px">Compare with your normal mornings, not with no pain at all — a niggle that is always there is not a setback.</p>
         <div class="btn-row" style="margin:0">
-          <button class="btn-sm" data-morning="${idx}|1">Yes, back to normal</button>
-          <button class="btn-sm" data-morning="${idx}|0">No, still sore</button></div></div>` : ''}
+          <button class="btn-sm" data-morning="${idx}|1">No worse than usual</button>
+          <button class="btn-sm" data-morning="${idx}|0">Worse than usual</button></div></div>` : ''}
       ${it.kind === 'main' || it.bar ? barDiagram((it.sets.find(s => s.open) || it.sets.filter(s => !s.warm).at(-1) || it.sets.at(-1)).w) : ''}
       <div class="howto">
         <p class="cue">${it.cue || cue || it.note || 'Control the weight through the whole range. If form breaks, the set is over.'}</p>
@@ -1740,7 +1910,7 @@ function itemCard(it, idx) {
         <span class="q">How much did it hurt during, 0–10?</span>
         <span class="rbtns">${Array.from({ length: 11 }, (_, n) =>
           `<button data-pain="${idx}|${n}" aria-pressed="${it.pain === n}" class="${n <= REHAB.clean ? 'ok' : n <= REHAB.setback ? 'mid' : 'hi'}">${n}</button>`).join('')}</span>
-        <p class="hint" style="margin:6px 0 0">3 or under moves you on. 4–5 holds where you are. Over 5 — or still sore the next morning — steps back a stage.</p>
+        <p class="hint" style="margin:6px 0 0">3 or under moves you on. 4–5 holds where you are. Over 5 — or a morning after that is worse than usual — steps back.</p>
       </div>` : ''}
       <div class="btn-row">
         ${it.kind === 'acc' ? `<button class="btn-sm btn-quiet" data-unavailable="${idx}">Not available here</button>` : ''}
@@ -1827,9 +1997,7 @@ function renderToday() {
     <h2 style="font-size:22px;margin-bottom:2px">${sess.label}</h2>
     <p class="hint" style="margin:0 0 12px">${sess.adhoc ? 'Unplanned — it still counts.'
       : sess.note || `Week ${sess.week + 1} of 4 · ${sess.wave} · cycle ${cycleNo(d)}`}
-      <span class="mono" style="color:var(--dust-2)"> · ${sess.duration
-        ? 'took ' + Math.round(sess.duration / 60) + ' min'
-        : 'about ' + estimateMinutes(sess) + ' min'}</span></p>
+      <span class="mono" style="color:var(--dust-2)"> · <span id="eta">${etaText(sess)}</span></span></p>
 
     ${sess.easy ? `<div class="flag amber"><div class="why mono">Easy day</div>
       Everything at 85%. This session will not move any weights up or down.</div>` : ''}
@@ -1922,14 +2090,15 @@ function renderPlan() {
       <div style="display:flex;align-items:baseline;gap:8px">
         <span class="display" style="font-size:17px">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.weekday]} — ${d.label}</span>
         ${d.venue === 'home' ? '<span class="mono" style="font-size:10px;color:var(--warn);margin-left:auto">HOME</span>' : ''}
+        ${d.since && today() < d.since ? `<span class="mono" style="font-size:10px;color:var(--go);margin-left:auto;white-space:nowrap">FROM ${parseDay(d.since).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }).toUpperCase()}</span>` : ''}
         <span class="daytick ${hit ? 'on' : ''}" title="${hit ? 'done this week' : 'not yet'}">${hit ? '✓' : ''}</span>
       </div>
       <div class="mono" style="font-size:11.5px;color:var(--dust);margin-top:4px">
-        ${d.main ? MAINS[d.main].name + ' · ' : ''}${slotsFor(d, cycleNo(today())).map((w, i) => (ACCESSORIES[w]?.name || '') + (Array.isArray(d.work[i]) ? ' ↻' : '')).filter(Boolean).join(' · ')}${d.core ? ` · ${d.core} core` : ''}${d.prepKey ? ' · warm-up' : ''}
+        ${d.main ? MAINS[d.main].name + ' · ' : ''}${slotsFor(d, cycleNo(today())).map((w, i) => (ACCESSORIES[w]?.name || '') + (Array.isArray(d.work[i]) ? ' ↻' : '')).filter(Boolean).join(' · ')}${d.core ? ` · ${d.core} core` : ''}${d.prepKey ? ' · warm-up' : ''}${d.cardio ? ` · stepper ${d.cardio.mins} min` : ''}
       </div></div>`;
     }).join('')}
 
-    <p class="hint">↻ marks a slot that rotates to a different exercise each cycle — each one gets a full four weeks to progress before it hands over. Saturday is the long run. Sunday is yours.</p>
+    <p class="hint">↻ marks a slot that rotates to a different exercise each cycle — each one gets a full four weeks to progress before it hands over. Sunday is yours.</p>
 
     <p class="eyebrow">Core starting level</p>
     <div class="card" style="padding:14px">
@@ -2212,7 +2381,7 @@ function sessionDetail(s) {
       <ul class="changes">${s.notes.map(changeRow).join('')}</ul>
     </div>` : ''}
 
-    ${s.items.filter(it => it.kind !== 'prep' && it.kind !== 'mobility').map(it => `
+    ${s.items.filter(it => !isList(it)).map(it => `
       <div class="card readonly" style="padding:12px 14px">
         <div class="display" style="font-size:16px">${it.name}</div>
         <div class="rosets">${it.sets.map(x => `<span class="roset ${x.reps == null ? 'skipped' : x.reps >= x.target ? 'hit' : 'miss'}">
@@ -2647,7 +2816,7 @@ function wire() {
     const nav = t.closest('nav button');
     if (nav) { VIEW = nav.dataset.v; render(); return; }
 
-    if (t.closest('#timerbar .skip')) { stopRest(); return; }
+    if (t.closest('#timerbar .skip')) { const n = timer?.next; stopRest(); autoStartNext(n, Date.now()); return; }
 
     const head = t.closest('.card > .head');
     if (head) {
@@ -2724,8 +2893,8 @@ function wire() {
       const sess = $('#v-today')._sess;
       const idx = +undo.closest('[data-item]').dataset.item, si = +undo.dataset.undo;
       const s = sess.items[idx].sets[si];
-      s.reps = null; delete s.dur; delete s.rpe;
-      await save(); redrawItem(sess, idx); stopRest(); return;
+      s.reps = null; delete s.dur; delete s.rpe; delete s.at;
+      await save(); redrawItem(sess, idx); stopRest(); paintEta(); return;
     }
 
     const cs = t.closest('[data-cstart]');
@@ -2907,7 +3076,7 @@ function wire() {
       const fresh = rehabItem();
       sess.items[idx] = { ...fresh, askMorning: null };
       await save(); render();
-      toast(back ? `Stepped back to ${back} — the tendon needed longer` : 'Good — carrying on');
+      toast(back || 'Good — carrying on');
       return;
     }
     if (t.id === 'rehaboff') {
@@ -3309,7 +3478,7 @@ function wire() {
    single version number can report fresh while stale code is running — which
    is exactly how a v24 bug hid behind a v25 label. If these disagree, the
    cache handed back a mismatched pair. */
-const APP_BUILD = 'v49';
+const APP_BUILD = 'v53';
 
 let lastError = null;
 

@@ -1,6 +1,14 @@
 /* Seed programme — built from Darryn's log and the week as it actually runs.
    Mon heavy lower · Tue home weak points + evening trail · Wed upper horizontal
-   Thu moderate lower + easy run · Fri upper vertical · Sat long run · Sun loose */
+   · Thu moderate lower · Fri upper vertical + stepper · Sat arms + stepper ·
+   Sun off.
+
+   v51: running training has stopped; one 8km trail run a week stays. The goal
+   moves a little towards size and strength while still losing fat, so the
+   Thursday easy run and the Saturday long run come out of the week's
+   assumptions, Thursday's legs come back up, every main lift gets a third
+   back-off set, and two short, easy stair-stepper sessions go in after the
+   upper-body days. */
 
 export const BAR = 20;
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
@@ -38,7 +46,7 @@ export const ACCESSORIES = {
   'walking-lunge':{ name: 'Walking lunge', pattern: 'squat', w: 30, sets: 3, reps: 10, repMin: 8, repMax: 12, repStep: 2, inc: 5, bar: true, home: true, note: 'Counted as total steps, alternating — so always an even number, and both legs do the same work.' },
 
   legpress:       { name: '45° leg press', pattern: 'squat', w: 200, sets: 2, reps: 8, repMin: 8, repMax: 10, inc: 10, machine: true, variants: ['hack', 'sl-legpress'] },
-  hack:           { name: 'Hack squat', pattern: 'squat', w: 85, sets: 3, reps: 6, repMin: 6, repMax: 8, inc: 5, machine: true },
+  hack:           { name: 'Hack squat', pattern: 'squat', w: 85, sets: 4, reps: 6, repMin: 6, repMax: 8, inc: 5, machine: true },
   'sl-legpress':  { name: 'Single-leg press', pattern: 'squat', w: 70, sets: 3, reps: 10, repMin: 8, repMax: 12, inc: 5, machine: true },
 
 
@@ -50,8 +58,8 @@ export const ACCESSORIES = {
   'legext-sl':    { name: 'Single-leg extension', iso: true, pattern: 'squat', w: 57.5, sets: 3, reps: 12, repMin: 10, repMax: 15, inc: 2.5, machine: true, note: 'One leg at a time finds the side that is lagging, which is usually the one you cannot see.' },
   sissy:          { name: 'Sissy squat', pattern: 'squat', w: 0, sets: 3, reps: 10, repMin: 8, repMax: 15, inc: 2.5, home: true, note: 'Hold something for balance, knees travel forward, hips stay extended. Brutal on the quads through the deepest knee flexion — the other end of the range from a leg extension.' },
   'goblet-heel':  { name: 'Heel-elevated goblet squat', pattern: 'squat', w: 24, sets: 3, reps: 12, repMin: 10, repMax: 15, inc: 2, home: true, note: 'Heels on a plate, upright torso, all the way down. The elevation shifts the work onto the quads and off the hips.' },
-  beltsq:         { name: 'Belt squat', pattern: 'squat', w: 80, sets: 3, reps: 10, repMin: 8, repMax: 12, inc: 5, machine: true, note: 'Load hangs from the hips, so the spine carries nothing. Quads and glutes get a full squat with no bar on the back — which is why it sits well on the day after a hard trail run.', variants: ['hack', 'legpress'] },
-  frontsq:        { name: 'Front squat', pattern: 'squat', w: 90, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 5, bar: true, variants: ['pausesq', 'hack', 'beltsq'] },
+  beltsq:         { name: 'Belt squat', pattern: 'squat', w: 80, sets: 4, reps: 10, repMin: 8, repMax: 12, inc: 5, machine: true, note: 'Load hangs from the hips, so the spine carries nothing. Quads and glutes get a full squat with no bar on the back — which is why it sits well on the day after a hard trail run.', variants: ['hack', 'legpress'] },
+  frontsq:        { name: 'Front squat', pattern: 'squat', w: 90, sets: 4, reps: 8, repMin: 8, repMax: 10, inc: 5, bar: true, variants: ['pausesq', 'hack', 'beltsq'] },
   pausesq:        { name: 'Pause squat', pattern: 'squat', w: 100, sets: 3, reps: 8, repMin: 6, repMax: 8, inc: 5, bar: true, note: '2s in the hole.' },
 
   /* The one lift in the programme aimed at the lower back rounding and tiring
@@ -154,19 +162,19 @@ export const ACCESSORIES = {
   ezpreacher:     { name: 'EZ-bar preacher curl', pattern: 'biceps', w: 30, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 2.5, variants: ['dbpreacher', 'inclinehammer'] },
   dbpreacher:     { name: 'Dumbbell preacher curl', pattern: 'biceps', w: 16, dbl: true, sets: 3, reps: 8, repMin: 6, repMax: 8, inc: 1 },
   inclinehammer:  { name: 'Incline hammer curl', pattern: 'biceps', w: 16, dbl: true, sets: 3, reps: 10, repMin: 8, repMax: 10, inc: 1 },
-  seatedhammer:   { name: 'Seated hammer curl', pattern: 'biceps', w: 18, dbl: true, sets: 3, reps: 12, repMin: 12, repMax: 14, inc: 1, home: true },
+  seatedhammer:   { name: 'Seated hammer curl', pattern: 'biceps', w: 18, dbl: true, sets: 4, reps: 12, repMin: 12, repMax: 14, inc: 1, home: true },
   cablecurl:      { name: 'Single-arm cable curl, facing away', pattern: 'biceps', w: 17.5, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 1.25, machine: true },
   assistcurl:     { name: 'Concentration curl', pattern: 'biceps', w: 18, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 1, home: true },
-  bbcurl:         { name: 'Standing barbell curl', pattern: 'biceps', w: 35, sets: 3, reps: 10, repMin: 8, repMax: 14, inc: 5, bar: true, home: true, note: 'Back to a wall if you start swinging.' },
+  bbcurl:         { name: 'Standing barbell curl', pattern: 'biceps', w: 35, sets: 4, reps: 10, repMin: 8, repMax: 14, inc: 5, bar: true, home: true, note: 'Back to a wall if you start swinging.' },
   dragcurl:       { name: 'Drag curl', pattern: 'biceps', w: 30, sets: 4, reps: 10, repMin: 10, repMax: 14, inc: 5, bar: true, home: true, note: 'Bar stays against you, elbows travel back.' },
 
   dip:            { name: 'Weighted dip', pattern: 'hpush', addedWeight: true, w: 28, sets: 3, reps: 8, repMin: 8, repMax: 9, inc: 2.5, note: 'Lean forward for chest, stay upright for triceps. Counted here as pressing.', variants: ['closebench', 'inclinedb'] },
   closebench:     { name: 'Close-grip bench', pattern: 'triceps', w: 75, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 5, bar: true },
   skullcrusher:   { name: 'Skull crusher', pattern: 'triceps', w: 30, sets: 3, reps: 10, repMin: 8, repMax: 12, inc: 5, bar: true },
-  ropepush:       { name: 'Rope triceps pushdown', pattern: 'triceps', w: 27.5, sets: 2, reps: 10, repMin: 10, repMax: 12, inc: 2.5, machine: true, variants: ['rollingbar', 'overheadrope'] },
+  ropepush:       { name: 'Rope triceps pushdown', pattern: 'triceps', w: 27.5, sets: 3, reps: 10, repMin: 10, repMax: 12, inc: 2.5, machine: true, variants: ['rollingbar', 'overheadrope'] },
   rollingbar:     { name: 'Rolling bar pushdown', pattern: 'triceps', w: 35, sets: 3, reps: 12, repMin: 12, repMax: 14, inc: 2.5, machine: true },
   overheadrope:   { name: 'Overhead rope extension', pattern: 'triceps', w: 25, sets: 3, reps: 8, repMin: 8, repMax: 10, inc: 2.5, machine: true },
-  dbohext:        { name: 'Overhead dumbbell extension', pattern: 'triceps', w: 22, sets: 3, reps: 10, repMin: 8, repMax: 12, inc: 2, home: true, note: 'Two hands, one dumbbell.' },
+  dbohext:        { name: 'Overhead dumbbell extension', pattern: 'triceps', w: 22, sets: 4, reps: 10, repMin: 8, repMax: 12, inc: 2, home: true, note: 'Two hands, one dumbbell.' },
   floorskull:     { name: 'Floor skull crusher', pattern: 'triceps', w: 25, sets: 3, reps: 10, repMin: 10, repMax: 15, inc: 5, bar: true, home: true }
 };
 
@@ -405,7 +413,7 @@ export const DAYS = {
      isolation work, never on a press. */
   lowerA: {
     key: 'lowerA', label: 'Lower · heavy', weekday: 1, venue: 'gym', load: 'heavy',
-    main: 'squat', backoff: { pct: 0.65, sets: 2, reps: 8 },
+    main: 'squat', backoff: { pct: 0.65, sets: 3, reps: 8 },
     work: [['walking-lunge', 'bulgarian'], ['legext-sl', 'legext'], 'calf', 'shrug-bb', 'farmerhold', ['hammerrope', 'wristcurl'], 'overheadrope'],
     dropsets: ['overheadrope'],
     prepKey: 'squat', prep: 4,
@@ -428,11 +436,11 @@ export const DAYS = {
     /* Three, not four. Core runs at about twice its weekly target across the
        week, and this was the longest session of the five. */
     core: 3, coreQ: ['Flexion', 'Anti-extension', 'Anti-rotation', 'Anti-lateral', 'Flexion'],
-    note: 'Trail run tonight. Nothing here should touch your legs. This is where the abs actually get trained.'
+    note: 'Trail run tonight — your one run of the week. Nothing here should touch your legs. This is where the abs actually get trained.'
   },
   upperA: {
     key: 'upperA', label: 'Upper · chest & back', weekday: 3, venue: 'gym', load: 'heavy',
-    main: 'bench', backoff: { pct: 0.65, sets: 2, reps: 8 },
+    main: 'bench', backoff: { pct: 0.65, sets: 3, reps: 8 },
     work: ['inclinedb', 'csrow', 'bbrow', 'dip', ['pullup', 'latpull'], 'cablerear', 'inclinecurl'],
     dropsets: ['inclinecurl'],
     prepKey: 'bench', prep: 3,
@@ -443,7 +451,7 @@ export const DAYS = {
   },
   lowerB: {
     key: 'lowerB', label: 'Full body · moderate', weekday: 4, venue: 'gym', load: 'moderate',
-    main: 'dead', backoff: { pct: 0.65, sets: 2, reps: 5 },
+    main: 'dead', backoff: { pct: 0.65, sets: 3, reps: 5 },
     /* The back extension takes the cable curl's place: a fourth biceps slot was
        the least useful thing on a leg day, and the lower back is the part of
        your posture the programme was doing nothing for. */
@@ -458,18 +466,28 @@ export const DAYS = {
        hold and the deadlift. The presses are split by the row and the leg
        curl, so the shoulders get a breather between them.
 
-       The dumbbell flye stays last: chest work that asks nothing of the legs
-       that have a run in them tonight. */
-    work: [['frontsq', 'hack', 'beltsq'], 'landminepress', 'cablerow1', ['legcurl', 'sl-legcurl'], 'dbpushpress',
-           'backext', 'dbflye'],
-    dropsets: ['dbflye'],
+       The dumbbell flye stays near the end: chest work that asks nothing of
+       the legs that have a run in them tonight.
+
+       v50 — more arm volume. A triceps pushdown closes the day, rotating
+       opposite to Friday's so the two never land on the same one in a week,
+       with a drop set on the last. Elbow-friendly, which skull crushers are
+       not, and it needs nothing from the legs either.
+
+       v51 — no run tonight any more, so the legs come back up without
+       turning this into a second Monday: a fourth set on the squat slot and a
+       seated calf raise, which takes calves from the bare minimum to six sets
+       a week. The presses stay; shoulders and chest are still priorities. */
+    work: [['frontsq', 'hack', 'beltsq'], 'landminepress', 'cablerow1', ['legcurl', 'sl-legcurl'], 'seatedcalf',
+           'dbpushpress', 'backext', 'dbflye', ['rollingbar', 'ropepush']],
+    dropsets: ['dbflye', 'rollingbar', 'ropepush'],
     prepKey: 'dead', prep: 4,
     core: 2, coreQ: ['Anti-lateral', 'Anti-extension', 'Anti-rotation', 'Flexion'],
-    note: 'Easy run today, so the leg work is lighter than Monday by design — do not add it back. The presses and the flye are upper body; the legs only brace or drive them.'
+    note: 'Moderate legs, not a second Monday: one quad movement for four sets, hamstrings and calves, then the upper-body work. Two days after the trail run, so the quads should be fresh.'
   },
   upperB: {
-    key: 'upperB', label: 'Upper · press & arms', weekday: 5, venue: 'gym', load: 'heavy',
-    main: 'ohp', backoff: { pct: 0.65, sets: 2, reps: 8 },
+    key: 'upperB', label: 'Upper · press & shoulders', weekday: 5, venue: 'gym', load: 'heavy',
+    main: 'ohp', backoff: { pct: 0.65, sets: 3, reps: 8 },
     /* Chest first after the press, because it is now the priority and the
        muscle trained first in a session is the one trained hardest. The flat
        chest press became an incline: bench already covers the middle of the
@@ -480,11 +498,54 @@ export const DAYS = {
        Shoulder work here is unchanged. Drop sets go on the pec deck and both
        arm movements: all three are a pin or a cable, so the drop takes
        seconds. */
-    work: ['smithincline', 'dbrow', ['fixedlat', 'pullup'], 'pecdeck', 'facepull', 'cablelat-light',
-           'ezpreacher', ['ropepush', 'rollingbar']],
-    dropsets: ['pecdeck', 'ezpreacher', 'ropepush', 'cablelat-light'],
-    prepKey: 'ohp', prep: 3, core: 0
+    /* v52: the arm work — the preacher curl and the pushdown — moves to
+       Saturday's arms day, the day after. Biceps on Friday and again on
+       Saturday would have been back to back for a right elbow in rehab, and
+       Friday was running past two hours. */
+    work: ['smithincline', 'dbrow', ['fixedlat', 'pullup'], 'pecdeck', 'facepull', 'cablelat-light'],
+    dropsets: ['pecdeck', 'cablelat-light'],
+    prepKey: 'ohp', prep: 3, core: 0,
+    cardio: { mins: 25 }
+  },
+  /* v52 — Saturday, arms. Shorter than the weekday sessions, about an hour
+     with the stepper. Heavy first while you are fresh: close-grip bench is
+     the triceps' strength lift and puts a little more into chest. Then the
+     arm work Friday used to carry (preacher curl, pushdown), an incline hammer
+     curl, and a straight-arm pulldown — lats were the thinnest group in the
+     week at six sets, and it trains them with the elbow straight, so the
+     right arm's rehab is not touched. No side-delt work: Friday's lateral
+     raises were the day before, and more would pass the level that made them
+     sore in v38.
+
+     Biceps here stay neutral-grip while the right arm rehabs: the preacher
+     curl is stood in for by the seated hammer curl, as it was on Friday, and
+     curls carry no drop sets. The rehab exercise itself stays three days a
+     week; this is not one of them.
+
+     The Wednesday stepper moves here, so Wednesday comes back under two hours
+     and the weekend carries the cardio. */
+  arms: {
+    key: 'arms', label: 'Arms · biceps & triceps', weekday: 6, venue: 'gym', load: 'moderate',
+    since: '2026-12-12',   // away on 5 Dec; the first arms day is the 12th
+    main: null,
+    work: ['closebench', 'inclinehammer', ['ropepush', 'rollingbar'], 'ezpreacher', 'strarm'],
+    dropsets: ['ropepush', 'rollingbar', 'ezpreacher'],
+    prepKey: 'ohp', prep: 2, core: 0,
+    cardio: { mins: 25 },
+    note: 'Arms day. Shorter than the weekdays — about an hour with the stepper. Close-grip bench first while you are fresh, then curls and pushdowns; the right arm still stays at 3/10 or under on the curls.'
   }
+};
+
+/* v51 — cardio that keeps the muscle. After lifting, never before it (cardio
+   first measurably weakens the lifting that follows), on upper-body days so
+   the legs are not tired for Monday or Thursday, short and at a pace you could
+   talk at. The interference that blunts strength and size shows up with
+   longer, harder and more frequent sessions; 20–25 minutes twice a week, on
+   top of the trail run, stays well short of that. Fat loss comes mostly from
+   eating a little under maintenance with plenty of protein; this adds to it. */
+export const CARDIO = {
+  id: 'stepper', name: 'Stair stepper',
+  cue: 'Easy, steady pace — you should be able to talk in full sentences, about 5/10 effort. Stand tall and keep your hands off the rails, or barely resting on them; leaning on them hands the work to your arms. Keep it after the weights, never before.'
 };
 
 /* Resolve a day's slots for a given cycle. */
@@ -505,7 +566,8 @@ export const CORE_START = {
 /* Weekly set targets per muscle, used by the on-track panel. Roughly the
    range the hypertrophy literature converges on, adjusted for your stated
    priorities: shoulders, arms and core high, chest and back at solid
-   maintenance because 75 minutes and 40km of running will not carry more. */
+   maintenance because 75 minutes and 40km of running will not carry more.
+   (v51: the running is down to one trail run a week; see the header.) */
 /* Reweighted for the stated goal: an aesthetic upper body. Shoulders, lats,
    arms, forearms, traps and abs carry the volume. Legs sit at a genuine
    maintenance level, which is also about what 40km of running a week leaves
@@ -521,12 +583,17 @@ export const CORE_START = {
    Each target sits just under what a fully logged week delivers, so green
    means the programme was done and a missed set or two still reads green. */
 export const VOLUME_TARGET = {
-  quads: 13, 'hams/glutes': 10, calves: 3,
+  /* v51: a third back-off set on every main lift, and Thursday's legs back up
+     now the run is gone — a fourth squat-slot set and a seated calf raise. */
+  quads: 15, 'hams/glutes': 11, calves: 6,
   /* about 30 counted sets a week: high, deliberately, for the lagging muscle */
-  chest: 28, 'front delts': 7,
-  'back horizontal': 15, 'back vertical': 6, 'side delts': 8, 'rear delts': 11,
-  /* biceps sit lower while the right elbow is rehabbing: no drop sets on curls */
-  biceps: 11, triceps: 9,
+  chest: 29, 'front delts': 8,
+  'back horizontal': 15, 'back vertical': 8, 'side delts': 8, 'rear delts': 11,
+  /* v50 asked for more arms: a fourth set on the home curls, the hammer curl
+     and the overhead extension, and a pushdown on Thursday. v52 added a
+     Saturday arms day. Biceps still get no drop sets while the right elbow is
+     rehabbing. */
+  biceps: 17, triceps: 16,
   traps: 4, forearms: 6, core: 22
 };
 
@@ -879,7 +946,7 @@ export const RPE_SCALE = {
 
 /* Bumped on every deploy. The app compares this against the copy actually
    being served, which is how you tell a stale cached build from a fresh one. */
-export const BUILD = { version: 'v49', date: '2026-11-24' };
+export const BUILD = { version: 'v53', date: '2026-11-30' };
 
 /* Shown when a session is finished. Kept plain — the detail lives in History,
    this is just the door closing behind you. */
